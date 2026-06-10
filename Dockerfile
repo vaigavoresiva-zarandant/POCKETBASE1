@@ -29,6 +29,9 @@ WORKDIR /app
 # Copy the binary from builder
 COPY --from=builder /app/pocketbase /app/pocketbase
 
+# Make the binary executable
+RUN chmod +x /app/pocketbase
+
 # Create data volume directory
 RUN mkdir -p /app/pb_data
 
