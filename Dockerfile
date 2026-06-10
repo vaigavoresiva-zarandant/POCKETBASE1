@@ -1,47 +1,47 @@
-# Build stage
-FROM --platform=$BUILDPLATFORM golang:1.25.0-alpine AS builder
+# Etapa 1: Compilación basada en Debian para x86_64
+FROM golang:1.24-bullseye AS builder
 
-RUN apk add --no-cache git make
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Copy go mod files
+# Copiar archivos de dependencias
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy source code
+# Copiar el código fuente
 COPY . .
 
-# ARGs automáticos que Docker inyecta para saber la plataforma destino
-ARG TARGETOS
-ARG TARGETARCH
+# Forzamos manualmente Linux y AMD64 de forma explícita y estricta
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /app/pocketbase main.go
 
-# Compilación dinámica adaptada a la arquitectura real de tu servidor Coolify
-RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /app/pocketbase main.go
+# Etapa 2: Imagen final limpia y ligera (Debian Slim para x86_64)
+FROM debian:bullseye-slim
 
-# Final stage
-FROM alpine:latest
-
-# Instalar ca-certificates para HTTPS y curl para el healthcheck
-RUN apk add --no-cache ca-certificates curl
+# Instalamos ca-certificates para HTTPS y curl para el healthcheck de Coolify
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Copy the binary from builder
+# Copiamos el binario compilado de la etapa anterior
 COPY --from=builder /app/pocketbase /app/pocketbase
 
-# Asegurar permisos de ejecución
+# Aseguramos permisos de ejecución sobre el archivo
 RUN chmod +x /app/pocketbase
 
-# Create data volume directory
+# Creamos el directorio para el volumen persistente
 RUN mkdir -p /app/pb_data
 
-# Expose port
+# Exponemos el puerto de red
 EXPOSE 8090
 
-# Health check usando curl
+# Health check usando curl adaptado a la nueva imagen base
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
   CMD curl -f http://localhost:8090/api/health || exit 1
 
+# Punto de entrada para el contenedor
 ENTRYPOINT ["/app/pocketbase"]
+
+# Comando por defecto para arrancar el servidor
 CMD ["serve", "--http=0.0.0.0:8090"]
+
