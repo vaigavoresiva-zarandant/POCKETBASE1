@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  pocketbase:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8090:8090"
+    volumes:
+      # Persist the data directory
+      - pocketbase_data:/app/pb_data
+    environment:
+      # Optional: Add environment variables here if needed
+      - POCKETBASE_ENCRYPTION_KEY=
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  pocketbase_data:
+    driver: local
